@@ -42,3 +42,13 @@ def test_agreement_on_perfectly_matched_ratings():
 def test_agreement_needs_pairs():
     from evals.human_agreement import agreement
     assert agreement([(3, 6)])["spearman"] is None
+
+
+def test_judge_clamp_is_logged(caplog):
+    import logging
+    from evals.judge import VariantJudgement
+    with caplog.at_level(logging.WARNING, logger="evals.judge"):
+        v = VariantJudgement(style="educational", style_match=9, tone_match=3,
+                             unsupported_claims=[], constraint_violations=[], overall=8)
+    assert v.style_match == 5
+    assert any("clamped" in r.message for r in caplog.records)

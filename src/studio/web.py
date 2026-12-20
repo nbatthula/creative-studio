@@ -14,6 +14,7 @@ import datetime as dt
 import hmac
 import json
 import logging
+import os
 import re
 import shutil
 import threading
@@ -65,12 +66,17 @@ class RunStore:
         return self.root / f"{run_id}.json"
 
     def get(self, run_id: str) -> dict[str, Any] | None:
-        path = self._path(run_id)
-        return json.loads(path.read_text()) if path.exists() else None
+        with self._lock:
+            path = self._path(run_id)
+            return json.loads(path.read_text()) if path.exists() else None
 
     def save(self, run: dict[str, Any]) -> None:
+        # Write to a temp file, then swap it in, so a reader never sees half a file.
         with self._lock:
-            self._path(run["id"]).write_text(json.dumps(run, indent=2))
+            path = self._path(run["id"])
+            tmp = path.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(run, indent=2))
+            os.replace(tmp, path)
 
     def update(self, run_id: str, **fields: Any) -> dict[str, Any] | None:
         with self._lock:
@@ -116,6 +122,7 @@ def summarize(final: dict[str, Any], output_dir: Path) -> dict[str, Any]:
             for k in ("copy_scores", "image_scores", "copy_feedback", "design_feedback", "compliance_flags")
         },
         "tasks": final.get("tasks", []),
+        "timeline": final.get("timeline", []),
     }
 
 
@@ -140,6 +147,7 @@ def create_app(
     runs_dir: Path | None = None,
     max_concurrent: int = 2,
     on_review: Callable[[str, bool, dict[str, int] | None], bool] | None = None,
+    on_approve: Callable[[str, list[dict[str, Any]]], str] | None = None,
 ) -> FastAPI:
     store = RunStore(runs_dir or output_dir / "runs")
     slots = threading.BoundedSemaphore(max(1, max_concurrent))
@@ -229,6 +237,8 @@ def create_app(
         store.update(run_id, cancel_requested=True)
         return {"id": run_id, "cancelling": True}
 
+    review_lock = threading.Lock()  # one review at a time, so approvals can't race
+
     @app.post("/api/runs/{run_id}/review", dependencies=[Depends(require_password)])
     def review_run(run_id: str, body: ReviewIn) -> dict[str, Any]:
         run = _valid_run(run_id)
@@ -238,20 +248,42 @@ def create_app(
             k for k, v in body.ratings.items() if not 1 <= v <= 5]
         if bad:
             raise HTTPException(status_code=422, detail=f"Ratings must be 1 to 5 for styles {list(STYLES)}")
-        review = {
-            "decision": body.decision,
-            "ratings": body.ratings,
-            "reviewed_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-            "posted_to_langsmith": False,
-        }
-        if on_review is not None:
-            try:
-                review["posted_to_langsmith"] = bool(
-                    on_review(f"cmp-{run_id}", body.decision == "approve", body.ratings or None))
-            except Exception as exc:  # the review is still saved locally
-                log.warning("LangSmith feedback failed for %s: %s", run_id, exc)
-        store.update(run_id, review=review)
-        return review
+
+        with review_lock:
+            run = store.get(run_id) or run
+            prior = run.get("review") or {}
+            review = {
+                "decision": body.decision,
+                "ratings": body.ratings,
+                "reviewed_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                "posted_to_langsmith": False,
+            }
+            # Keep the task outcome from earlier reviews, so a later save can't erase it.
+            for key in ("tasks", "tasks_error"):
+                if key in prior and key not in review:
+                    review[key] = prior[key]
+
+            if on_review is not None:
+                try:
+                    review["posted_to_langsmith"] = bool(
+                        on_review(f"cmp-{run_id}", body.decision == "approve", body.ratings or None))
+                except Exception as exc:  # the review is still saved locally
+                    log.warning("LangSmith feedback failed for %s: %s", run_id, exc)
+                if not review["posted_to_langsmith"]:
+                    review["langsmith_note"] = "No LangSmith trace found yet. Submit the review again to retry."
+
+            # Launch tasks are written only on approval, and only once per campaign.
+            result = run.get("result") or {}
+            if body.decision == "approve" and on_approve is not None and not prior.get("tasks"):
+                try:
+                    review["tasks"] = on_approve(f"cmp-{run_id}", result.get("timeline", []))
+                    review.pop("tasks_error", None)
+                    result["tasks"] = [review["tasks"]]
+                except Exception as exc:  # shown to the user; approval itself is still saved
+                    log.exception("Writing tasks failed for %s", run_id)
+                    review["tasks_error"] = f"{type(exc).__name__}: {exc}"
+            store.update(run_id, review=review, result=result)
+            return review
 
     @app.delete("/api/runs/{run_id}", dependencies=[Depends(require_password)])
     def delete_run(run_id: str) -> dict[str, bool]:

@@ -214,5 +214,5 @@ def pm(deps: Deps, state: dict[str, Any]) -> dict[str, Any]:
         if launch:
             item["due"] = (launch + timedelta(days=t.days_from_start)).isoformat()
         tasks.append(item)
-    location = deps.tasks.create_tasks(state["brief"].get("campaign_id", "campaign"), tasks)
-    return {"timeline": tasks, "tasks": [location], "status": "approved"}
+    # Tasks are NOT written here. They are written only after a person approves the campaign.
+    return {"timeline": tasks, "status": "approved"}

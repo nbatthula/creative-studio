@@ -284,6 +284,7 @@
         "Rate each post from 1 to 5, then approve or reject it. Your ratings are sent to LangSmith." }),
       el("div", { class: "rating-list" }, styles.map((st) =>
         el("div", { class: "rating-row" }, [el("span", { text: st }), starRow(st)]))),
+      review && review.tasks_error ? el("p", { style: "color:var(--warn);margin:10px 0 0", text: "Task creation failed: " + review.tasks_error + ". Approve again to retry." }) : null,
       el("div", { class: "actions" }, [
         el("button", { class: "small approve", type: "button", text: "Approve", onclick: () => save("approve") }),
         el("button", { class: "small danger", type: "button", text: "Reject", onclick: () => save("reject") }),
@@ -356,6 +357,11 @@
       posts.length ? el("div", { class: "posts" }, posts) : null,
       notes.length ? el("section", { class: "panel notes" }, [el("h2", { text: "Critic notes" }), ...notes]) : null,
       tasks.length ? el("section", { class: "panel" }, [el("h2", { text: "Launch tasks" }), el("ul", {}, tasks)]) : null,
+      !tasks.length && (r.timeline || []).length ? el("section", { class: "panel" }, [
+        el("h2", { text: "Launch plan" }),
+        el("p", { class: "muted", text: "These tasks are created only after you approve the campaign." }),
+        el("ul", {}, (r.timeline || []).map((t) => el("li", { text: `${t.title} · ${t.owner} · day ${t.days_from_start}` }))),
+      ]) : null,
     ]));
   }
 
