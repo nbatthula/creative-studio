@@ -47,41 +47,58 @@ A campaign passes only when every caption and image scores at least `STUDIO_PASS
 ## Architecture
 
 ```mermaid
-flowchart LR
-    subgraph Input
-        UI[Web UI<br/>studio serve]
-        CLI[Command line<br/>studio run]
-        EVAL[Evaluation<br/>evals/]
-    end
+flowchart TB
+  subgraph Clients[Entry points]
+    UI[Web UI\nstudio serve]
+    CLI[CLI\nstudio run]
+    EVAL[Eval tools\nevals/*]
+  end
 
-    UI --> API[FastAPI backend<br/>web.py]
-    API --> QUEUE[Run queue<br/>max concurrent]
-    CLI --> GRAPH
-    EVAL --> GRAPH
-    QUEUE --> GRAPH
+  UI --> API[FastAPI backend\nweb.py]
+  API --> QUEUE[Run queue\nmax concurrent]
+  CLI --> DIR
+  EVAL --> DIR
+  QUEUE --> DIR[Creative Director\nLangGraph]
 
-    subgraph GRAPH[Creative Director - LangGraph]
-        S[Strategist] --> C[Copywriter]
-        C --> D[Designer]
-        D --> K[Critic]
-        K -- approved --> P[Project Manager]
-        K -- copy feedback --> C
-        K -- design feedback --> D
-        K -- revision limit --> END((Needs review))
-        P --> END2((Done))
-    end
+  subgraph Agents[Agent pipeline]
+    S[Strategist] --> C[Copywriter] --> D[Designer] --> K[Critic]
+    K -->|APPROVED| P[Project Manager]
+    K -->|copy feedback| C
+    K -->|design feedback| D
+    K -->|revision cap| U[Unapproved]
+  end
 
-    C -. Claude via OpenRouter .-> LLM[(LLM)]
-    S -. .-> LLM
-    K -. .-> LLM
-    P -. .-> LLM
-    D -- image request --> IMG[(Image model<br/>via OpenRouter)]
-    D --> STORE[(Asset store<br/>output/ or S3)]
-    K -- reads images --> STORE
-    P --> TASKS[(Notion database<br/>or local JSON)]
+  DIR --> Agents
 
-    GRAPH -. traces .-> LS[(LangSmith)]
-    API -- review ratings --> LS
+  S -.structured output.-> LLM[(OpenRouter LLM)]
+  C -.structured output.-> LLM
+  K -.structured output.-> LLM
+  P -.structured output.-> LLM
+
+  D -->|generate| IMG[(Image model)]
+  D -->|save assets| STORE[(Asset store\noutput/ or S3)]
+  K -->|read assets| STORE
+  P -->|write timeline tasks| TASKS[(Notion or local JSON)]
+
+  DIR -.trace runs.-> LS[(LangSmith)]
+  API -.human ratings.-> LS
+```
+
+```mermaid
+stateDiagram-v2
+  [*] --> Queued
+  Queued --> Running
+  Running --> Approved: Critic approved + PM complete
+  Running --> Unapproved: max revisions reached
+  Running --> Error
+  Running --> Cancelled
+  Queued --> Cancelled
+  Running --> Interrupted: server restart
+
+  Approved --> HumanReview
+  Unapproved --> HumanReview
+  HumanReview --> ApprovedByHuman: approve
+  HumanReview --> RejectedByHuman: reject
 ```
 
 Four design choices shape the code:
