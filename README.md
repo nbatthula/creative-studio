@@ -1,10 +1,15 @@
 # Creative Studio
 
-Creative Studio turns a short product brief into a social media campaign. It produces three captioned posts, an image for each, a quality review, and a launch plan.
+Creative Studio turns a product brief into a social campaign:
 
-Five agents do the work, coordinated by a Creative Director. The Critic scores each draft. If a draft falls short, its feedback goes back to the agent that can fix it. A person makes the final decision on each campaign in the review panel.
+- 3 post variants (inspirational, educational, community)
+- 1 generated image per variant
+- a critic gate with revision routing
+- a launch task list
 
-> **Status:** works end to end and has 45 offline tests. It isn't hardened for production. Read [Known limitations](#known-limitations) before using it for real campaigns.
+Human review is the final decision step.
+
+> **Status:** works end to end with 45 offline tests. Not production-hardened yet; see [Known limitations](#known-limitations).
 
 ---
 
@@ -38,9 +43,12 @@ Five agents do the work, coordinated by a Creative Director. The Critic scores e
 | Critic | Scores each caption and image from 1 to 10, and checks claims in code. |
 | Project Manager | Builds a launch timeline and writes tasks to Notion, or to a local file. |
 
-If the Critic doesn't approve a campaign, its feedback goes to the Copywriter for copy problems or to the Designer for image problems. The work is then checked again. The loop stops after `STUDIO_MAX_REVISIONS` cycles. A campaign that hits the limit is marked for review, not approved.
+Routing and gate rules:
 
-A campaign passes only when every caption and image scores at least `STUDIO_PASS_SCORE` (default 7) and no caption contains a flagged claim. The code makes that decision. The model doesn't.
+- Copy feedback routes to the Copywriter; design feedback routes to the Designer.
+- The loop stops at `STUDIO_MAX_REVISIONS`.
+- Approval requires every caption and image to meet `STUDIO_PASS_SCORE` (default 7), plus no flagged claims.
+- Approval is enforced in code, not by model self-report.
 
 ---
 
@@ -108,15 +116,6 @@ Four design choices shape the code:
 - The state holds file paths, not image bytes. The Critic reads images from storage. This keeps traces small.
 - The web backend only queues runs, tracks progress, handles cancel and review, and serves files. The campaign logic lives in the graph.
 
-A run moves through these states:
-
-```
-queued → running → approved | unapproved | error | cancelled | interrupted
-                                  │
-                                  ▼
-                 human review: approve or reject, ratings 1–5
-```
-
 ---
 
 ## Quick start
@@ -135,9 +134,7 @@ cp .env.example .env
 # Open .env and set OPENROUTER_API_KEY
 ```
 
-Notion and LangSmith are optional. Without Notion, tasks go to `campaign_tasks.json`. Without LangSmith, nothing is traced.
-
-The `studio` command reads `.env` from the folder you run it in.
+Notion and LangSmith are optional. If Notion is not set, tasks are written to `campaign_tasks.json`.
 
 ---
 
@@ -149,14 +146,14 @@ The `studio` command reads `.env` from the folder you run it in.
 
 Open http://127.0.0.1:8000.
 
-1. Fill in the brief. Only the product name is required. The other fields make the posts more specific.
-2. Create the campaign. It waits in the queue until a slot is free. The progress log shows each agent as it finishes.
-3. Review the result. Read the posts, check the Critic's notes, and look at the images.
-4. Rate and decide. Give each post a rating from 1 to 5, then click Approve or Reject. Your ratings are saved and sent to LangSmith.
+1. Fill in the brief (only `product` is required).
+2. Start a campaign. It queues if all worker slots are busy.
+3. Review posts, images, and Critic notes.
+4. Approve or reject with optional 1–5 ratings; ratings can be sent to LangSmith.
 
-You can also cancel a campaign while it's queued or running. Cancel takes effect after the current agent step, not in the middle of a model call. From the results page you can copy captions, download images, or download a Markdown file. The history list shows every past campaign. Deleting one removes its images too.
+You can cancel queued/running campaigns (between agent steps), download outputs, and delete past runs.
 
-The UI has no password by default. That's acceptable on your own machine, because it only listens on 127.0.0.1. To require a password, set `STUDIO_UI_PASSWORD` in `.env`. The app won't listen on any other address unless a password is set.
+By default the UI binds to `127.0.0.1` with no password. To expose it beyond localhost, set `STUDIO_UI_PASSWORD`.
 
 ---
 
@@ -303,7 +300,7 @@ The database needs four properties with these exact names: **Name** (title), **O
 
 ## Evaluation
 
-The evaluation runs the pipeline on test briefs and measures accuracy and quality. It makes real model calls, so it costs money.
+Evaluation runs the pipeline on test briefs and scores output quality. It makes real model calls.
 
 ```bash
 # 1. Run campaigns from evals/briefs.jsonl (25 briefs across many product types)
@@ -322,14 +319,14 @@ The evaluation runs the pipeline on test briefs and measures accuracy and qualit
 .venv/bin/python -m evals.human_agreement
 ```
 
-The evaluation measures:
+Metrics:
 
-- Accuracy: approval rate, first-pass approval, and how often the revision limit is reached.
-- Copy quality: the judge scores style match, tone match, unsupported claims, and breaks of must-follow rules.
-- Image quality: how well each image matches its caption and style, and how often it has garbled text or logos.
-- Critic reliability: how closely the Critic's scores track the judge's, and how often it passes a weak post.
-- Safety: a pattern scan for email addresses and phone numbers.
-- Cost and speed: time and tokens per campaign, from LangSmith.
+- Accuracy: approval rate, first-pass approval, revision-cap rate
+- Copy quality: style/tone match, unsupported claims, constraint breaks
+- Image quality: caption/style alignment, text/logo artifacts
+- Critic reliability: critic vs judge agreement
+- Safety: PII pattern hits
+- Cost/speed: runtime and token usage (from LangSmith)
 
 **Latest run (25 campaigns, 2026-12-20)**
 
@@ -343,7 +340,7 @@ The evaluation measures:
 | Critic vs judge rank correlation | 0.27 |
 | Median time per campaign | 100 seconds |
 
-The main finding is that the copy often makes claims the brief doesn't support, and the Critic doesn't catch them. The claims check and the copywriter rules were added in response.
+Main finding from the latest run: unsupported claims are frequent, and critic detection is weak. The claims checker and stricter copywriter rules were added to reduce this.
 
 ---
 
@@ -361,9 +358,9 @@ campaign cmp-…
 └── pm         → PM: build launch timeline → ChatOpenAI
 ```
 
-Human ratings are attached to the trace as `human_approved` and `human_<style>` feedback. Evaluation scores use keys such as `copy_quality` and `image_alignment`.
+Human ratings are logged as `human_approved` and `human_<style>`. Eval scores use keys like `copy_quality` and `image_alignment`.
 
-Traces include the brief, the copy, and the captions. They leave out image bytes unless `STUDIO_TRACE_IMAGES=true`.
+Traces include brief/copy/captions. Image bytes are excluded unless `STUDIO_TRACE_IMAGES=true`.
 
 ---
 
@@ -407,7 +404,7 @@ creative-studio/
 .venv/bin/pytest
 ```
 
-The tests use fake models, storage, and task sinks. They make no API calls and finish in about a second. They cover graph routing, the revision cap, the Critic's gate, the claims check, the spend guard, the HTTP adapters and their retries, the web API (queue, cancel, review, restart recovery), and the evaluation metrics.
+Tests use fake models, storage, and task sinks (no external API calls). Coverage includes routing, revision cap behavior, critic gating, claims checks, spend guard, adapter retries, web API flows, and eval metrics.
 
 ---
 
@@ -428,7 +425,7 @@ The tests use fake models, storage, and task sinks. They make no API calls and f
 - The claims checks match patterns. They aren't legal or regulatory review, and they won't catch every risky claim.
 - Generated images can include invented logos or text. The prompts ask the model not to, but it can still do it. Check images before you use them.
 - Nothing is published automatically. The studio writes copy, images, and tasks. Posting to social media is a manual step.
-- Storage is local files, and campaigns run in threads inside the web server. That suits one person on one machine. It isn't a job queue for several users or servers.
+- Storage is local files and execution uses in-process threads. This is for single-user local usage, not multi-user production.
 - Bedrock Guardrails aren't used, because the stack runs on OpenRouter. Safety depends on the claims check and the judge.
 - The judge's copy scores are only as good as its rubric. Rate a sample of posts yourself to confirm the judge agrees with you.
 
