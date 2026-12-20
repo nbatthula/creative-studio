@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Creative Studio</title>
+<style>
+  :root {
+    --bg: #f5f4f0; --surface: #ffffff; --ink: #1c1e1a; --muted: #6a6e64;
+    --line: #e3e1d9; --accent: #2d6a4f; --accent-ink: #ffffff; --accent-soft: #e4efe8;
+    --warn: #a2432a; --warn-soft: #f7e6e0; --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121311; --surface: #1c1e1b; --ink: #ecebe6; --muted: #9b9e94;
+      --line: #2e302c; --accent: #7fb999; --accent-ink: #0d1a12; --accent-soft: #223427;
+      --warn: #e39478; --warn-soft: #3a2420;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header.top { border-bottom: 1px solid var(--line); background: var(--surface); }
+  header.top .inner { max-width: 1200px; margin: 0 auto; padding: 16px 20px;
+                      display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  header.top h1 { font-size: 18px; margin: 0; letter-spacing: -0.01em; }
+  header.top p { margin: 0; color: var(--muted); font-size: 14px; }
+  main { max-width: 1200px; margin: 0 auto; padding: 24px 20px 64px;
+         display: grid; grid-template-columns: 380px 1fr; gap: 24px; align-items: start; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
+  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 14px; }
+  .sticky { position: sticky; top: 20px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+  input, textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px;
+                    background: var(--bg); color: var(--ink); font: inherit; }
+  textarea { min-height: 64px; resize: vertical; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  button { font: inherit; cursor: pointer; border-radius: 9px; border: 1px solid var(--line);
+           background: var(--surface); color: var(--ink); padding: 8px 14px; }
+  button:hover { border-color: var(--muted); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent);
+                   font-weight: 600; width: 100%; padding: 11px 14px; margin-top: 16px; }
+  button.small { padding: 5px 10px; font-size: 13px; }
+  button.danger { color: var(--warn); }
+  a.button { display: inline-block; text-decoration: none; color: var(--ink); border: 1px solid var(--line);
+             border-radius: 9px; padding: 5px 10px; font-size: 13px; background: var(--surface); }
+  .pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+  .pill.ok { background: var(--accent-soft); color: var(--accent); }
+  .pill.no { background: var(--warn-soft); color: var(--warn); }
+  .pill.run { background: var(--line); color: var(--muted); }
+  .muted { color: var(--muted); }
+  .empty { text-align: center; color: var(--muted); padding: 60px 20px; }
+  .stack > * + * { margin-top: 18px; }
+  .banner { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .banner h2 { margin: 0; font-size: 20px; text-transform: none; letter-spacing: 0; color: var(--ink); }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .chip { font-size: 12px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .log { list-style: none; margin: 14px 0 0; padding: 0; }
+  .log li { padding: 7px 0; display: flex; gap: 10px; align-items: center; color: var(--muted); }
+  .log li.done { color: var(--ink); }
+  .tick { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--line);
+          display: inline-flex; align-items: center; justify-content: center; font-size: 11px; flex: none; }
+  .log li.done .tick { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .working { display: flex; gap: 10px; align-items: center; margin-top: 14px; }
+  .spinner { width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent);
+             border-radius: 50%; animation: spin 0.9s linear infinite; flex: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .posts { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+  .post img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 10px; background: var(--line); display: block; }
+  .post .kind { text-transform: capitalize; font-weight: 600; margin: 12px 0 2px; }
+  .post .caption { white-space: pre-line; font-size: 14px; margin: 6px 0 8px; }
+  .post .tags { color: var(--muted); font-size: 13px; }
+  .post .foot { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .notes p { margin: 6px 0; font-size: 14px; }
+  .history ul { padding: 0; margin: 0; }
+  .history li { list-style: none; border-bottom: 1px solid var(--line); padding: 10px 0; display: flex;
+                justify-content: space-between; gap: 10px; align-items: center; }
+  .history li:last-child { border-bottom: 0; }
+  .history .name { cursor: pointer; flex: 1; min-width: 0; }
+  .history .name strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rating-list { display: grid; gap: 8px; }
+  .rating-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .rating-row .kind { text-transform: capitalize; font-weight: 600; }
+  .stars { display: flex; gap: 2px; }
+  .star { border: 0; background: none; padding: 2px 4px; font-size: 20px; color: var(--line); cursor: pointer; }
+  .star.on { color: var(--accent); }
+  button.approve { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink);
+           color: var(--bg); padding: 8px 14px; border-radius: 9px; font-size: 14px; display: none; }
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; }
+    .sticky { position: static; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="inner">
+    <h1>Creative Studio</h1>
+    <p>Describe a product. Agents research, write three posts, make images, review their own work, and plan the launch.</p>
+  </div>
+</header>
+
+<main>
+  <aside class="stack">
+    <section class="panel sticky">
+      <h2>New campaign</h2>
+      <form id="brief" autocomplete="off">
+        <label for="product">Product *</label>
+        <input id="product" required maxlength="200" placeholder="e.g. Trailhead Insulated Water Bottle">
+        <label for="goal">Goal</label>
+        <input id="goal" maxlength="1000" placeholder="e.g. Launch awareness for the new 32oz model">
+        <label for="audience">Target audience</label>
+        <input id="audience" maxlength="1000" placeholder="e.g. Hikers aged 25 to 40">
+        <label for="tone">Tone</label>
+        <input id="tone" maxlength="200" placeholder="e.g. Energetic, warm, not salesy">
+        <label for="channels">Channels</label>
+        <input id="channels" maxlength="300" placeholder="Instagram, LinkedIn">
+        <div class="hint">Separate with commas.</div>
+        <label for="constraints">Must-follow rules</label>
+        <textarea id="constraints" placeholder="One per line, e.g. No medical claims"></textarea>
+        <label for="launch">Launch date</label>
+        <input id="launch" type="date">
+        <button id="submit" class="primary" type="submit">Create campaign</button>
+      </form>
+    </section>
+
+    <section class="panel history">
+      <h2>History</h2>
+      <ul id="history"><li class="muted">Loading…</li></ul>
+    </section>
+  </aside>
+
+  <section id="stage" aria-live="polite">
+    <div class="panel empty">
+      Your campaigns will appear here. Start by filling in the brief on the left.
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const stage = $("stage");
+  const STEP_LABELS = {
+    strategist: "Brand strategist researched the audience",
+    copywriter: "Copywriter drafted three posts",
+    designer: "Designer generated images",
+    critic: "Critic reviewed the work",
+    pm: "Project manager built the launch plan",
+  };
+  let activeId = null;
+  let pollTimer = null;
+
+  const el = (tag, props = {}, children = []) => {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === "class") node.className = v;
+      else if (k === "text") node.textContent = v;
+      else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, v);
+    }
+    for (const c of [].concat(children)) if (c) node.append(c);
+    return node;
+  };
+
+  const toast = (msg) => {
+    const t = $("toast");
+    t.textContent = msg;
+    t.style.display = "block";
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => (t.style.display = "none"), 1800);
+  };
+
+  async function api(path, options = {}) {
+    const res = await fetch(path, {
+      ...options,
+      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    });
+    if (!res.ok) {
+      let detail = res.statusText;
+      try { detail = (await res.json()).detail || detail; } catch (_) {}
+      throw new Error(detail);
+    }
+    return res.status === 204 ? null : res.json();
+  }
+
+  const lines = (text) => text.split("\n").map((s) => s.trim()).filter(Boolean);
+  const commas = (text) => text.split(",").map((s) => s.trim()).filter(Boolean);
+  const when = (iso) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "");
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+  function copy(text, label) {
+    navigator.clipboard.writeText(text).then(
+      () => toast(`${label} copied`),
+      () => toast("Copy failed. Select the text and copy it manually."));
+  }
+
+  function downloadMarkdown(run) {
+    const r = run.result || {};
+    const out = [`# ${run.brief?.product || "Campaign"}`, ""];
+    if (run.brief?.goal) out.push(`**Goal:** ${run.brief.goal}`, "");
+    for (const v of r.variants || []) {
+      out.push(`## ${cap(v.style)}`, "", v.caption, "", (v.hashtags || []).join(" "), "");
+    }
+    if ((r.tasks || []).length) {
+      out.push("## Launch tasks", "");
+      for (const t of r.tasks.flatMap(commas)) out.push(`- ${t}`);
+    }
+    const url = URL.createObjectURL(new Blob([out.join("\n")], { type: "text/markdown" }));
+    const a = el("a", { href: url, download: `${run.id}.md` });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  // ---- Progress --------------------------------------------------------------
+  function renderProgress(run) {
+    const stages = run.stages || [];
+    const reviews = stages.filter((s) => s === "critic").length;
+    stage.replaceChildren(el("section", { class: "panel" }, [
+      el("div", { class: "banner" }, [
+        el("h2", { text: run.brief?.product || "Campaign" }),
+        el("span", { class: "pill run", text: "Running" }),
+      ]),
+      el("p", { class: "muted", style: "margin:10px 0 0", text: reviews > 1
+        ? `Revision pass ${reviews - 1}: the critic sent work back for another round.`
+        : "The agents are working. Campaigns usually take a few minutes." }),
+      el("ul", { class: "log" }, stages.map((s) =>
+        el("li", { class: "done" }, [el("span", { class: "tick", text: "✓" }),
+                                    el("span", { text: STEP_LABELS[s] || s })]))),
+      el("div", { class: "working" }, [
+        el("span", { class: "spinner" }),
+        el("span", { class: "muted", text: run.status === "queued" ? "Waiting for a free slot…" : "Working…" }),
+        el("button", { class: "small danger", type: "button", text: "Cancel", onclick: () => cancelRun(run.id) }),
+      ]),
+    ]));
+  }
+
+  // ---- Review ----------------------------------------------------------------
+  function renderReview(run) {
+    const review = run.review || null;
+    const decided = review ? review.decision : null;
+    const ratings = { ...((review && review.ratings) || {}) };
+    const label = decided === "approve" ? "Approved for publishing"
+                : decided === "reject" ? "Rejected" : "Waiting for your review";
+    const starButtons = {};
+    const starRow = (style) => {
+      const row = el("div", { class: "stars" });
+      starButtons[style] = [];
+      for (let n = 1; n <= 5; n++) {
+        const b = el("button", { class: "star", type: "button", text: "★", "aria-label": `${n} of 5`,
+          onclick: () => {
+            ratings[style] = n;
+            starButtons[style].forEach((x, i) => x.classList.toggle("on", i < n));
+          } });
+        starButtons[style].push(b);
+        row.append(b);
+      }
+      for (let i = 0; i < (ratings[style] || 0); i++) starButtons[style][i].classList.add("on");
+      return row;
+    };
+    const save = async (decision) => {
+      const clean = Object.fromEntries(Object.entries(ratings).filter(([, v]) => v));
+      try {
+        await api(`/api/runs/${run.id}/review`, {
+          method: "POST", body: JSON.stringify({ decision, ratings: clean }) });
+        toast("Review saved");
+        show(run.id);
+      } catch (err) {
+        toast(err.message);
+      }
+    };
+    const styles = ["inspirational", "educational", "community"];
+    return el("section", { class: "panel" }, [
+      el("div", { class: "banner" }, [
+        el("h2", { text: "Human review" }),
+        el("span", { class: "pill " + (decided === "approve" ? "ok" : decided === "reject" ? "no" : "run"), text: label }),
+      ]),
+      el("p", { class: "muted", style: "margin:8px 0 12px", text:
+        "Rate each post from 1 to 5, then approve or reject it. Your ratings are sent to LangSmith." }),
+      el("div", { class: "rating-list" }, styles.map((st) =>
+        el("div", { class: "rating-row" }, [el("span", { text: st }), starRow(st)]))),
+      el("div", { class: "actions" }, [
+        el("button", { class: "small approve", type: "button", text: "Approve", onclick: () => save("approve") }),
+        el("button", { class: "small danger", type: "button", text: "Reject", onclick: () => save("reject") }),
+      ]),
+    ]);
+  }
+
+  async function cancelRun(id) {
+    try {
+      await api(`/api/runs/${id}/cancel`, { method: "POST" });
+      toast("Cancelling after the current step…");
+      show(id);
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
+  // ---- Results ---------------------------------------------------------------
+  function renderResult(run) {
+    const r = run.result || {};
+    const approved = r.verdict === "APPROVED";
+    const crit = r.critique || {};
+    const chips = (m, label) => Object.entries(m || {}).map(([k, v]) => el("span", { class: "chip", text: `${label} ${k}: ${v}/10` }));
+
+    const posts = (r.variants || []).map((v) => {
+      const img = r.images?.[v.style]?.url;
+      const tags = (v.hashtags || []).join(" ");
+      return el("article", { class: "post panel" }, [
+        img ? el("img", { src: img, alt: `${v.style} post visual`, loading: "lazy" }) : null,
+        el("div", { class: "kind", text: v.style }),
+        el("div", { class: "caption", text: v.caption }),
+        el("div", { class: "tags", text: tags }),
+        el("div", { class: "foot" }, [
+          el("button", { class: "small", type: "button", text: "Copy caption",
+                         onclick: () => copy(`${v.caption}\n\n${tags}`, "Caption") }),
+          img ? el("a", { class: "button", href: img, download: `${v.style}.webp`, text: "Download image" }) : null,
+        ]),
+      ]);
+    });
+
+    const tasks = (r.tasks || []).flatMap(commas).map((t) =>
+      el("li", {}, t.startsWith("http")
+        ? el("a", { href: t, target: "_blank", rel: "noopener", text: "Open task in Notion" })
+        : el("span", { class: "muted", text: t })));
+
+    const notes = [];
+    if (crit.copy_feedback) notes.push(el("p", { text: "Copy: " + crit.copy_feedback }));
+    if (crit.design_feedback) notes.push(el("p", { text: "Design: " + crit.design_feedback }));
+
+    stage.replaceChildren(el("div", { class: "stack" }, [
+      el("section", { class: "panel" }, [
+        el("div", { class: "banner" }, [
+          el("div", {}, [
+            el("h2", { text: run.brief?.product || "Campaign" }),
+            el("div", { class: "muted", text: `${when(run.created_at)} · ${r.revisions ?? 0} revision cycle(s)` }),
+          ]),
+          el("span", { class: "pill " + (approved ? "ok" : "no"), text: approved ? "Approved" : "Needs review" }),
+        ]),
+        el("div", { class: "chips" }, [...chips(crit.copy_scores, "Copy"), ...chips(crit.image_scores, "Image")]),
+        !approved ? el("p", { class: "muted", style: "margin:12px 0 0", text:
+          "The revision limit was reached, so these are the last attempt. Review them before use." }) : null,
+        el("div", { class: "actions" }, [
+          el("button", { class: "small", type: "button", text: "Copy all captions",
+            onclick: () => copy((r.variants || []).map((v) => `[${v.style}]\n${v.caption}\n${(v.hashtags || []).join(" ")}`).join("\n\n"), "Captions") }),
+          el("button", { class: "small", type: "button", text: "Download Markdown", onclick: () => downloadMarkdown(run) }),
+          el("button", { class: "small danger", type: "button", text: "Delete campaign", onclick: () => removeRun(run.id) }),
+        ]),
+      ]),
+      renderReview(run),
+      posts.length ? el("div", { class: "posts" }, posts) : null,
+      notes.length ? el("section", { class: "panel notes" }, [el("h2", { text: "Critic notes" }), ...notes]) : null,
+      tasks.length ? el("section", { class: "panel" }, [el("h2", { text: "Launch tasks" }), el("ul", {}, tasks)]) : null,
+    ]));
+  }
+
+  const STATUS_TEXT = { error: "Failed", cancelled: "Cancelled", interrupted: "Interrupted" };
+  const STATUS_NOTE = {
+    error: "The campaign failed.",
+    cancelled: "You cancelled this campaign.",
+    interrupted: "The server restarted before this campaign finished.",
+  };
+  function renderError(run) {
+    stage.replaceChildren(el("section", { class: "panel" }, [
+      el("div", { class: "banner" }, [
+        el("h2", { text: run.brief?.product || "Campaign" }),
+        el("span", { class: "pill no", text: STATUS_TEXT[run.status] || "Failed" }),
+      ]),
+      el("p", { class: "muted", text: run.error || STATUS_NOTE[run.status] || "The campaign failed." }),
+      el("div", { class: "actions" }, [
+        el("button", { class: "small danger", type: "button", text: "Delete campaign", onclick: () => removeRun(run.id) }),
+      ]),
+    ]));
+  }
+
+  // ---- Polling ---------------------------------------------------------------
+  async function show(id) {
+    clearTimeout(pollTimer);
+    activeId = id;
+    try {
+      const run = await api(`/api/runs/${id}`);
+      if (activeId !== id) return;
+      if (run.status === "running" || run.status === "queued") {
+        renderProgress(run);
+        pollTimer = setTimeout(() => show(id), 2000);
+      } else if (["error", "cancelled", "interrupted"].includes(run.status)) {
+        renderError(run);
+      } else {
+        renderResult(run);
+      }
+      loadHistory();
+    } catch (err) {
+      stage.replaceChildren(el("div", { class: "panel muted", text: err.message }));
+    }
+  }
+
+  // ---- History ---------------------------------------------------------------
+  async function loadHistory() {
+    const list = $("history");
+    try {
+      const runs = await api("/api/runs");
+      if (!runs.length) { list.replaceChildren(el("li", { class: "muted", text: "No campaigns yet." })); return; }
+      list.replaceChildren(...runs.map((r) => {
+        const map = {
+          approved: ["ok", "Approved"], running: ["run", "Running"], queued: ["run", "Queued"],
+          unapproved: ["no", "Needs review"], error: ["no", "Failed"],
+          cancelled: ["no", "Cancelled"], interrupted: ["no", "Interrupted"],
+        };
+        let [cls, text] = map[r.status] || ["no", r.status];
+        if (r.review === "approve") [cls, text] = ["ok", "Published"];
+        else if (r.review === "reject") [cls, text] = ["no", "Rejected"];
+        return el("li", {}, [
+          el("div", { class: "name", role: "button", tabindex: "0", onclick: () => show(r.id) }, [
+            el("strong", { text: r.product || "Campaign" }),
+            el("span", { class: "muted", text: when(r.created_at) }),
+          ]),
+          el("span", { class: "pill " + cls, text }),
+          el("button", { class: "small danger", type: "button", title: "Delete", text: "✕",
+                         onclick: () => removeRun(r.id) }),
+        ]);
+      }));
+    } catch (err) {
+      list.replaceChildren(el("li", { class: "muted", text: err.message }));
+    }
+  }
+
+  async function removeRun(id) {
+    if (!confirm("Delete this campaign and its images? This cannot be undone.")) return;
+    try {
+      await api(`/api/runs/${id}`, { method: "DELETE" });
+      if (activeId === id) {
+        activeId = null;
+        clearTimeout(pollTimer);
+        stage.replaceChildren(el("div", { class: "panel empty", text: "Campaign deleted." }));
+      }
+      toast("Campaign deleted");
+      loadHistory();
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
+  // ---- Form ------------------------------------------------------------------
+  $("brief").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const submit = $("submit");
+    submit.disabled = true;
+    const body = {
+      product: $("product").value.trim(),
+      goal: $("goal").value.trim(),
+      target_audience: $("audience").value.trim(),
+      tone: $("tone").value.trim(),
+      channels: commas($("channels").value),
+      constraints: lines($("constraints").value),
+      launch_date: $("launch").value || null,
+    };
+    try {
+      const run = await api("/api/runs", { method: "POST", body: JSON.stringify(body) });
+      show(run.id);
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  loadHistory();
+})();
+</script>
+</body>
+</html>
