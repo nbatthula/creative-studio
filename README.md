@@ -16,6 +16,7 @@ Five agents do the work, coordinated by a Creative Director. The Critic scores e
 - [Using the web UI](#using-the-web-ui)
 - [Using the command line](#using-the-command-line)
 - [Example](#example)
+- [Sample generated images](#sample-generated-images)
 - [Configuration](#configuration)
 - [Evaluation](#evaluation)
 - [Observability](#observability)
@@ -200,6 +201,18 @@ Tasks: https://www.notion.so/...
 ```
 
 Images are saved under `output/campaigns/<id>/`. The full run record is in `output/runs/<id>.json`.
+
+---
+
+## Sample generated images
+
+These are real outputs from one completed campaign (`rev0`), copied to `docs/images` so they render on GitHub.
+
+| Style | Image |
+|---|---|
+| Inspirational | ![Inspirational sample](docs/images/sample-inspirational.webp) |
+| Educational | ![Educational sample](docs/images/sample-educational.webp) |
+| Community | ![Community sample](docs/images/sample-community.webp) |
 
 ---
 
