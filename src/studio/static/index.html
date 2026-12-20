@@ -176,11 +176,26 @@
     toast._t = setTimeout(() => (t.style.display = "none"), 1800);
   };
 
-  async function api(path, options = {}) {
+  // The server needs X-Studio-Password when a password is configured. Ask once per
+  // browser tab, keep it in sessionStorage, and retry the call after a 401.
+  const PASSWORD_KEY = "studioPassword";
+  async function api(path, options = {}, retried = false) {
+    const password = sessionStorage.getItem(PASSWORD_KEY);
     const res = await fetch(path, {
       ...options,
-      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+      headers: {
+        "Content-Type": "application/json",
+        ...(password ? { "X-Studio-Password": password } : {}),
+        ...(options.headers || {}),
+      },
     });
+    if (res.status === 401 && !retried) {
+      const entered = window.prompt("Enter the Creative Studio password");
+      if (entered) {
+        sessionStorage.setItem(PASSWORD_KEY, entered);
+        return api(path, options, true);
+      }
+    }
     if (!res.ok) {
       let detail = res.statusText;
       try { detail = (await res.json()).detail || detail; } catch (_) {}
