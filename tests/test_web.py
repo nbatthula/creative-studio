@@ -25,7 +25,8 @@ def fake_run(brief: dict) -> dict:
         "images": {"inspirational": {"uri": str(brief["_out"] / "campaigns" / "a.webp"), "b64": "AAAA"}},
         "critique": {"copy_scores": {"inspirational": 8}, "image_scores": {"inspirational": 8},
                      "copy_feedback": "", "design_feedback": ""},
-        "tasks": ["tasks://ok"],
+        "tasks": [],
+        "timeline": [{"title": "Launch", "owner": "pm", "days_from_start": 0}],
     }
 
 
@@ -254,3 +255,81 @@ def test_restart_marks_active_runs_interrupted(tmp_path):
     (runs / "aaaaaaaaaaaa.json").write_text(json.dumps({"id": "aaaaaaaaaaaa", "status": "running", "brief": {}}))
     client = TestClient(create_app(password=None, output_dir=out, run_campaign=lambda b, on_step=None: {}))
     assert client.get("/api/runs/aaaaaaaaaaaa").json()["status"] == "interrupted"
+
+
+def test_approval_writes_tasks_once(tmp_path):
+    out = tmp_path / "output"
+    out.mkdir()
+    written = []
+
+    def on_approve(cid, timeline):
+        written.append((cid, len(timeline)))
+        return "tasks://written"
+
+    app = create_app(password=None, output_dir=out,
+                     run_campaign=lambda b, on_step=None: fake_run({**b, "_out": out}), on_approve=on_approve)
+    client = TestClient(app)
+    run_id = _wait_open(client, client.post("/api/runs", json=BRIEF).json()["id"])["id"]
+    client.post(f"/api/runs/{run_id}/review", json={"decision": "reject"})
+    assert written == []  # rejecting writes nothing
+    client.post(f"/api/runs/{run_id}/review", json={"decision": "approve"})
+    client.post(f"/api/runs/{run_id}/review", json={"decision": "approve"})
+    assert written == [(f"cmp-{run_id}", 1)]  # a second approval does not duplicate tasks
+    run = client.get(f"/api/runs/{run_id}").json()
+    assert run["result"]["tasks"] == ["tasks://written"]
+
+
+def test_approval_records_task_failure(tmp_path):
+    out = tmp_path / "output"
+    out.mkdir()
+
+    def broken(cid, timeline):
+        raise RuntimeError("notion down")
+
+    app = create_app(password=None, output_dir=out,
+                     run_campaign=lambda b, on_step=None: fake_run({**b, "_out": out}), on_approve=broken)
+    client = TestClient(app)
+    run_id = _wait_open(client, client.post("/api/runs", json=BRIEF).json()["id"])["id"]
+    res = client.post(f"/api/runs/{run_id}/review", json={"decision": "approve"}).json()
+    assert "notion down" in res["tasks_error"]
+
+
+def test_concurrent_approvals_write_tasks_once(tmp_path):
+    import threading
+    out = tmp_path / "output"
+    out.mkdir()
+    calls = []
+    gate = threading.Barrier(2)
+
+    def slow_write(cid, timeline):
+        calls.append(cid)
+        time.sleep(0.2)
+        return "tasks://once"
+
+    app = create_app(password=None, output_dir=out,
+                     run_campaign=lambda b, on_step=None: fake_run({**b, "_out": out}), on_approve=slow_write)
+    client = TestClient(app)
+    run_id = _wait_open(client, client.post("/api/runs", json=BRIEF).json()["id"])["id"]
+
+    def approve():
+        gate.wait()
+        client.post(f"/api/runs/{run_id}/review", json={"decision": "approve"})
+
+    threads = [threading.Thread(target=approve) for _ in range(2)]
+    for t in threads: t.start()
+    for t in threads: t.join()
+    assert len(calls) == 1
+
+
+def test_later_review_keeps_task_record(tmp_path):
+    out = tmp_path / "output"
+    out.mkdir()
+    app = create_app(password=None, output_dir=out,
+                     run_campaign=lambda b, on_step=None: fake_run({**b, "_out": out}),
+                     on_approve=lambda cid, tl: "tasks://kept")
+    client = TestClient(app)
+    run_id = _wait_open(client, client.post("/api/runs", json=BRIEF).json()["id"])["id"]
+    client.post(f"/api/runs/{run_id}/review", json={"decision": "approve"})
+    client.post(f"/api/runs/{run_id}/review", json={"decision": "approve", "ratings": {"inspirational": 5}})
+    review = client.get(f"/api/runs/{run_id}").json()["review"]
+    assert review["tasks"] == "tasks://kept"

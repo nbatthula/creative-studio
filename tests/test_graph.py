@@ -113,7 +113,8 @@ def test_approves_first_pass_and_runs_pm():
     assert final["verdict"] == "APPROVED"
     assert final["revisions"] == 0
     assert llm.calls.count("CopySet") == 1
-    assert len(tasks.calls) == 1 and tasks.calls[0][0] == "cmp-test"
+    assert tasks.calls == []  # tasks wait for approval
+    assert final["timeline"]
 
 
 def test_copy_feedback_reroutes_to_copywriter_then_approves():
@@ -121,7 +122,7 @@ def test_copy_feedback_reroutes_to_copywriter_then_approves():
     assert final["status"] == "approved"
     assert final["revisions"] == 1
     assert llm.calls.count("CopySet") == 2  # copywriter re-ran
-    assert len(tasks.calls) == 1
+    assert tasks.calls == []
 
 
 def test_design_only_feedback_skips_copywriter():

@@ -38,13 +38,24 @@ def build_deps(settings: Settings) -> Deps:
             path=settings.image_api_path,
         ),
         assets=assets,
-        tasks=(
-            NotionTaskSink(settings.notion_token, settings.notion_database_id)
-            if settings.notion_token and settings.notion_database_id
-            else LocalJsonTaskSink(settings.tasks_path)
-        ),
+        tasks=build_task_sink(settings),
         settings=settings,
     )
+
+
+def build_task_sink(settings: Settings):
+    """Notion when configured, otherwise a local JSON file."""
+    if settings.notion_token and settings.notion_database_id:
+        return NotionTaskSink(settings.notion_token, settings.notion_database_id)
+    return LocalJsonTaskSink(settings.tasks_path)
+
+
+def write_tasks(campaign_id: str, timeline: list[dict], settings: Settings | None = None) -> str:
+    """Write a campaign's launch tasks. Called only after approval, or explicitly from the CLI."""
+    if not timeline:
+        return "no tasks in the plan"
+    settings = settings or load_settings()
+    return build_task_sink(settings).create_tasks(campaign_id, timeline)
 
 
 def _summary(final: dict) -> str:
@@ -62,6 +73,9 @@ def _summary(final: dict) -> str:
         lines.append(f"Image {style}: {img['uri']}")
     for location in final.get("tasks", []):
         lines.append(f"Tasks: {location}")
+    if not final.get("tasks") and final.get("timeline"):
+        lines.append(f"Launch plan: {len(final['timeline'])} tasks, written after approval in the UI "
+                     "(or use --write-tasks).")
     return "\n".join(lines)
 
 
@@ -108,6 +122,8 @@ def main(argv: list[str] | None = None) -> None:
     sub = parser.add_subparsers(dest="cmd", required=True)
     run = sub.add_parser("run", help="Run a campaign from a brief JSON file")
     run.add_argument("--brief", required=True, type=Path)
+    run.add_argument("--write-tasks", action="store_true",
+                     help="Write launch tasks now. Without this flag, tasks wait for approval in the UI.")
     serve = sub.add_parser("serve", help="Start the web UI on your machine")
     serve.add_argument("--port", type=int, default=8000)
     args = parser.parse_args(argv)
@@ -118,7 +134,10 @@ def main(argv: list[str] | None = None) -> None:
 
     brief = json.loads(args.brief.read_text())
     brief.setdefault("campaign_id", f"cmp-{uuid.uuid4().hex[:8]}")
-    print(_summary(run_campaign(brief)))
+    final = run_campaign(brief)
+    if args.write_tasks:
+        final["tasks"] = [write_tasks(brief["campaign_id"], final.get("timeline", []))]
+    print(_summary(final))
 
 
 def serve_ui(port: int) -> None:
@@ -142,6 +161,7 @@ def serve_ui(port: int) -> None:
         daily_cap=settings.daily_run_cap,
         max_concurrent=settings.max_concurrent_runs,
         on_review=post_review_feedback,
+        on_approve=lambda cid, timeline: write_tasks(cid, timeline, settings),
     )
     uvicorn.run(app, host=host, port=port)
 

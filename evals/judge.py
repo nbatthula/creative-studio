@@ -9,6 +9,7 @@ own style. Set STUDIO_JUDGE_MODEL to a different model to reduce that bias.
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any, Literal
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -18,14 +19,21 @@ from pydantic import BaseModel, BeforeValidator, Field
 
 from studio.deps import sniff_image
 
+log = logging.getLogger("evals.judge")
+
 
 def _clamp(lo: int, hi: int):
     """Models sometimes use the wrong scale. Clamp instead of rejecting the whole judgement."""
     def fix(v: Any) -> int:
         try:
-            return max(lo, min(hi, int(round(float(v)))))
+            value = int(round(float(v)))
         except (TypeError, ValueError):
+            log.warning("Judge returned a non-numeric score %r; using %d", v, lo)
             return lo
+        if not lo <= value <= hi:
+            log.warning("Judge score %d is outside %d to %d; clamped. The model may be using the wrong scale.",
+                        value, lo, hi)
+        return max(lo, min(hi, value))
     return BeforeValidator(fix)
 
 

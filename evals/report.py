@@ -79,9 +79,19 @@ def render(path: Path, m: dict, records: list[dict]) -> str:
     acc, cq, iq, cr, cost = (m["accuracy"], m["copy_quality"], m["image_quality"],
                              m["critic_reliability"], m["cost_and_speed"])
     safety = m["safety"]
+    judged = sum(1 for r in records if r.get("judge_copy"))
+    judge_failed = sum(1 for r in records if r.get("judge_error"))
+    warning = []
+    if judge_failed or judged < len(records):
+        warning = [
+            f"> **Warning:** the judge scored {judged} of {len(records)} campaigns. "
+            "The copy and image figures below cover only the scored campaigns.",
+            "",
+        ]
     lines = [
         f"# Eval report",
         "",
+        *warning,
         f"Source: `{path}`  ",
         f"Generated: {datetime.now(timezone.utc):%Y-%m-%d %H:%M UTC}",
         "",
